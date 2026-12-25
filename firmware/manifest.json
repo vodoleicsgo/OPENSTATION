@@ -1,0 +1,27 @@
+{
+  "name": "OpenStation Max",
+  "device": "yandexstation_2",
+  "version": "2.0.33",
+  "autonomous": true,
+  "changelog": "Test build for YNDX-00053 with Music TV wave33 launcher only. Web remote: play a song, then start a track-based wave. No APKs included.",
+  "buildTimeUtc": "2026-12-24T22:20:07Z",
+  "files": {
+    "daemon": {
+      "fileName": "openstationd",
+      "size": 16388832,
+      "sha256": "ccbd9070edd0fa33a9c3391b2bba98b2c40f245f526b08b735c6a4e79e6f3c5c",
+      "url": "https://raw.githubusercontent.com/vodoleicsgo/OPENSTATION/ota-wave33-5d8cff5b/firmware/openstationd"
+    },
+    "launcher": {
+      "fileName": "OpenStationLauncher.apk",
+      "size": 31302873,
+      "sha256": "06948624961f5362a324bee0e504be1789f0c8b601ba9f93ec27b00958effd53"
+    },
+    "ime": {
+      "fileName": "OpenStationIME.apk",
+      "size": 875975,
+      "sha256": "2f4973d10704ebbddce6be8efffa18b14ee9b4b24385290db51af42e491249bd",
+      "url": "https://github.com/Olegu621/OPENSTATION/releases/download/v2.0.33/OpenStationIME.apk"
+    }
+  }
+}

@@ -326,6 +326,26 @@ inline bool microphone_change_conflicts(std::string_view text, bool muted,
              detail::intent_in(request, {"turn mic on", "turn the mic on", "turn the microphone on"}));
 }
 
+enum class ReceiverCommand { None, BluetoothOn, BluetoothOff, AirPlayOn, AirPlayOff };
+
+// Accept only a complete imperative. In particular, "режим Bluetooth" by
+// itself and questions about connecting a phone must not change state.
+inline ReceiverCommand local_receiver_command(std::string_view text, std::string_view wake_name = {}) {
+    if (text.find('?') != std::string_view::npos) return ReceiverCommand::None;
+    const auto request = detail::direct_request(text, wake_name);
+    const auto bt = detail::request_verb(request, {"bluetooth", "blue tooth", "блютуз", "блютус",
+        "блютут", "блютуф", "блю туз", "блю тус", "блю тут", "блютус на колонке",
+        "блютуз на колонке", "режим блютуз", "режим bluetooth"});
+    const auto ap = detail::request_verb(request, {"airplay", "air play", "эйрплей", "эйр плей",
+        "эйрплэй", "эйр плэй", "аирплей", "аир плей", "эрплей", "эр плей",
+        "эйр плей на колонке", "режим эйрплей", "режим airplay"});
+    if (detail::switch_on(bt)) return ReceiverCommand::BluetoothOn;
+    if (detail::switch_off(bt)) return ReceiverCommand::BluetoothOff;
+    if (detail::switch_on(ap)) return ReceiverCommand::AirPlayOn;
+    if (detail::switch_off(ap) || ap == "останови") return ReceiverCommand::AirPlayOff;
+    return ReceiverCommand::None;
+}
+
 inline bool airplay_change_conflicts(std::string_view text, std::string_view action,
                                      std::string_view wake_name = {}) {
     if (action == "status") return false;

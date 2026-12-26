@@ -383,11 +383,11 @@ bool AssistantManager::start(const AssistantConfig& cfg, AssistantCallbacks cb) 
     running_.store(true);
     set_state(AssistantState::Idle);
 
-    if (cb_.switch_room_lights) {
+    if (cb_.switch_room_lights || cb_.switch_receiver) {
         std::thread([]{
             std::string error;
             const bool ok=OfflineAsr::shared().initialize(error);
-            LOGI("RoomLight","Offline recognizer ready=%d",ok);
+            LOGI("LocalVoice","Offline recognizer ready=%d %s",ok,error.c_str());
         }).detach();
     }
     wake_word_.start(to_ww_settings(cfg, sens, is_stock_wake_active(cfg), wyoming_local_kws_.load()), [this](const std::string& kw, uint64_t detected_end) {
@@ -3092,10 +3092,11 @@ void AssistantManager::run_turn(uint64_t sid, TriggerSource src, std::string ini
         set_state(AssistantState::Idle);
     };
 
-    // Keep local light control, allowing ordinary questions to stream early.
+    // Check the initial wake utterance locally before handing any audio to Live.
+    ReceiverCommand receiver = ReceiverCommand::None;
     bool quiet_timeout=false;
     if(src==TriggerSource::WakeWord && style==SessionStyle::Normal && !announcement &&
-       cb_.switch_room_lights && OfflineAsr::shared().is_ready() && cfg_snap.routing=="live" && !openai) {
+       (cb_.switch_room_lights || cb_.switch_receiver) && OfflineAsr::shared().is_ready() && cfg_snap.routing=="live" && !openai) {
         auto listen = [&]() -> room_light::Request {
             std::string error;
             auto stream=OfflineAsr::shared().open_stream(error);
@@ -3143,7 +3144,7 @@ void AssistantManager::run_turn(uint64_t sid, TriggerSource src, std::string ini
                 if(fast_wake::question(partial)) return {};
                 if(now-start>2200 && !fast_wake::name_only(partial) && !fast_wake::possible_light(partial)) return {};
                 if(now-start<fast_wake::pause_ms || now-last<fast_wake::pause_ms) {
-                    if(now-start>fast_wake::wait_ms) {quiet_timeout=true;return {};}
+                    if(now-start>fast_wake::wait_ms) return {};
                     continue;
                 }
                 {
@@ -3160,14 +3161,33 @@ void AssistantManager::run_turn(uint64_t sid, TriggerSource src, std::string ini
                     continue;
                 }
                 if(last_speech_ms_.load()>last || mic_muted_ || session_abort_) return {};
-                return room_light::parse(text);
+                if (cb_.switch_receiver) {
+                    receiver = local_receiver_command(text, recovery_wake_prefix(text, cfg_snap.kws_keywords));
+                    if (receiver != ReceiverCommand::None) return {};
+                }
+                if (cb_.switch_room_lights) return room_light::parse(text);
+                return {};
             }
             return {};
         };
         const auto req=listen();
         if(quiet_timeout) { finish_routed_turn(); return; }
         if(!running_ || session_abort_ || mic_muted_) { finish_routed_turn(); return; }
-        if(req.mask) {
+        if (receiver != ReceiverCommand::None) {
+            const bool bt = receiver == ReceiverCommand::BluetoothOn || receiver == ReceiverCommand::BluetoothOff;
+            const bool enable = receiver == ReceiverCommand::BluetoothOn || receiver == ReceiverCommand::AirPlayOn;
+            const bool ok = cb_.switch_receiver(receiver);
+            LOGI("LocalVoice", "Receiver=%s enable=%d ok=%d route=offline",
+                 bt ? "bluetooth" : "airplay", enable, ok);
+            { std::lock_guard<std::mutex> lock(hist_mu_); last_route_="local_receiver"; }
+            if (cfg_snap.chime_enabled && !mic_muted_ && !session_abort_) {
+                if (ok && cb_.play_quick_chime) cb_.play_quick_chime();
+                if (!ok && cb_.play_error_chime) cb_.play_error_chime();
+            }
+            finish_routed_turn();
+            return;
+        }
+        if(req.mask && cb_.switch_room_lights) {
             const bool ok=cb_.switch_room_lights(req.mask,req.on);
             LOGI("RoomLight","Local mask=%u on=%d sent=%d",req.mask,req.on,ok);
             { std::lock_guard<std::mutex> lock(hist_mu_); last_route_="local_zigbee"; }

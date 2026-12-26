@@ -3,6 +3,18 @@
 
 int main() {
     using openstation::is_assistant_stop_request;
+    using openstation::local_receiver_command;
+    using R = openstation::ReceiverCommand;
+    assert(local_receiver_command("Алиса, включи Bluetooth") == R::BluetoothOn);
+    assert(local_receiver_command("включи блю туз") == R::BluetoothOn);
+    assert(local_receiver_command("выключи блютус") == R::BluetoothOff);
+    assert(local_receiver_command("Алиса включи эйр плей", "алиса") == R::AirPlayOn);
+    assert(local_receiver_command("отключи AirPlay пожалуйста") == R::AirPlayOff);
+    assert(local_receiver_command("эйрплей выключи") == R::AirPlayOff);
+    for (auto q : {"не включай блютуз", "не выключи эйр плей", "какой bluetooth",
+                   "включи Bluetooth?", "как включить эйрплей", "включи песню блютуз",
+                   "выключи блютуз на телефоне", "включи блютуз и эйрплей", "алиса", ""})
+        assert(local_receiver_command(q) == R::None);
     using openstation::airplay_change_conflicts;
     assert(!airplay_change_conflicts("Алиса, включи AirPlay", "enable", "Алиса"));
     assert(!airplay_change_conflicts("запусти эйр плей", "enable"));

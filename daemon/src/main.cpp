@@ -1,4 +1,5 @@
 #include "assistant/room_light.hpp"
+#include "assistant/assistant_intents.hpp"
 #include <sstream>
 #include <set>
 #include "assistant/assistant_intents.hpp"
@@ -4488,6 +4489,24 @@ int main(int argc, char** argv) {
         if (ringing) audio.clear_playback_queue();
         audio.play_wake_chime();
     };
+    if (dev_prof.kind == platform::DeviceKind::Max) {
+        acb.switch_receiver = [&](ReceiverCommand cmd) {
+            switch (cmd) {
+                case ReceiverCommand::BluetoothOn:
+                case ReceiverCommand::BluetoothOff: {
+                    const bool enable = cmd == ReceiverCommand::BluetoothOn;
+                    apply_bluetooth_mode(enable, enable, 300, false);
+                    return bluetooth_enabled.load() == enable;
+                }
+                case ReceiverCommand::AirPlayOn:
+                case ReceiverCommand::AirPlayOff: {
+                    auto result = media_receivers.control_airplay(cmd == ReceiverCommand::AirPlayOn ? "enable" : "disable");
+                    return result.get("ok") && result.get("ok")->as_bool(false);
+                }
+                default: return false;
+            }
+        };
+    }
     if (!room_light::mapping().lines.empty()) acb.switch_room_lights = [&](unsigned mask,bool on) {
         int sent=0;
         return room_light::dispatch({mask,on},zigbee.list_devices(),[&](uint64_t id,bool state){

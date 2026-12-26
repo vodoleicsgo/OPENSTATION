@@ -1,4 +1,5 @@
 #include "assistant/offline_asr.hpp"
+#include "assistant/wake_word_tokens.hpp"
 #include "sherpa_onnx/c-api.h"
 #include <algorithm>
 #include <dlfcn.h>
@@ -69,7 +70,28 @@ bool OfflineAsr::initialize(std::string& error) {
     c.model_config.tokens = "/data/local/openstation/models/ru-vosk-small/tokens.txt";
     c.model_config.num_threads = 1;
     c.model_config.provider = "cpu";
-    c.decoding_method = "greedy_search";
+    // Give the Russian recognizer the device names, never a preferred
+    // action. The final transcript must still match a full command.
+    SentencePieceTokenizer tokenizer;
+    std::string hints;
+    if (tokenizer.load_tokens_file(c.model_config.tokens)) {
+        for (const auto* name : {"эйрплей", "эйр плей", "блютуз"}) {
+            const auto pieces = tokenizer.tokenize_phrase(name);
+            if (pieces.empty()) continue;
+            for (const auto& piece : pieces) {
+                if (!hints.empty() && hints.back() != '\n') hints += ' ';
+                hints += piece;
+            }
+            hints += '\n';
+        }
+    }
+    c.decoding_method = hints.empty() ? "greedy_search" : "modified_beam_search";
+    if (!hints.empty()) {
+        c.max_active_paths = 4;
+        c.hotwords_buf = hints.c_str();
+        c.hotwords_buf_size = static_cast<int32_t>(hints.size());
+        c.hotwords_score = 1.5f;
+    }
     next->recognizer = next->create(&c);
     if (!next->recognizer) { error = "Не удалось загрузить модель распознавания речи"; return false; }
     impl_ = std::move(next);

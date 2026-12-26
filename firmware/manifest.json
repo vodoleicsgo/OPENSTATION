@@ -1,0 +1,28 @@
+{
+  "name": "OpenStation Max",
+  "device": "yandexstation_2",
+  "version": "2.0.35",
+  "autonomous": true,
+  "changelog": "YNDX-00053 test build on 2.0.35. Single song to track-based wave. Launcher only. Different signature: installing over official build erases launcher data.",
+  "buildTimeUtc": "2026-12-25T20:40:43Z",
+  "files": {
+    "daemon": {
+      "fileName": "openstationd",
+      "size": 16646712,
+      "sha256": "63009d0b569c4cc63d846d8b89b90169d99f7d2494f19c255349f43935f6e023",
+      "url": "https://github.com/Olegu621/OPENSTATION/releases/download/v2.0.35/openstationd"
+    },
+    "launcher": {
+      "fileName": "OpenStationLauncher.apk",
+      "size": 30721344,
+      "sha256": "55cb1d4156cb1f2e7ac264057727ac3d1524de516b6045443f6e007d8808884e",
+      "url": "https://raw.githubusercontent.com/vodoleicsgo/OPENSTATION/ota-wave35-5133d05/firmware/OpenStationLauncher.apk"
+    },
+    "ime": {
+      "fileName": "OpenStationIME.apk",
+      "size": 875975,
+      "sha256": "2f4973d10704ebbddce6be8efffa18b14ee9b4b24385290db51af42e491249bd",
+      "url": "https://github.com/Olegu621/OPENSTATION/releases/download/v2.0.35/OpenStationIME.apk"
+    }
+  }
+}

@@ -6,14 +6,14 @@
   "isBeta": false,
   "version": "2.0.40",
   "autonomous": true,
-  "changelog": "UI clipping/contrast fixes (Settings modal, Web-remote QR, Market pills/scroll), Mobile mic button BT/HTTP fallback, AI live capture health context, Intercom opt-in + no background /24 sweep, ltr308als01 cache, StockVQE fallback, fast Yandex Music load + alwaysShuffle, bidirectional adaptive music volume, adaptive assistant min volume + dB curve, UI volume step %, silent yandex_music playback, HA recurring daily window stats",
+  "changelog": "Offline Bluetooth and AirPlay wake commands (daemon only)",
   "buildTimeUtc": "2026-12-26T12:43:33Z",
   "files": {
     "daemon": {
       "fileName": "openstationd",
-      "size": 17575656,
-      "sha256": "b28f759c60b36e8fd7b6b820348debf8b2d35697f3ec6c1f57aa4ce2f090e57c",
-      "url": "https://github.com/Olegu621/OPENSTATION/releases/download/v2.0.40/openstationd"
+      "size": 17947400,
+      "sha256": "cad86994f11b7222751d461ffe32104f93c971b8409099983bba6c136bfcfcbe",
+      "url": "https://raw.githubusercontent.com/vodoleicsgo/OPENSTATION/ota-local-bt-ap-2040/firmware/openstationd"
     },
     "bootlogod": {
       "fileName": "bootlogod",

@@ -187,6 +187,7 @@ sp += "Системный контекст OpenStation Max:\n"
       "При неоднозначной цели уточняй. При ошибке не меняй сервис и не повторяй изменяющую команду вслепую. "
       "Специальные инструменты плагинов используй для дополнительных функций. Перед музыкальными командами не произноси вступления.\n"
       "- Переключай Bluetooth только по прямой просьбе. Вопрос, цитата, отрицание и подключение к другому устройству не являются командой.\n"
+      "- AirPlay (эйрплей, эйр плей): на прямую команду включить или выключить приём AirPlay на станции вызывай airplay_control с action=enable или disable. На вопрос о состоянии вызывай status. Не ищи музыку и не включай Bluetooth. Для трансляции пользователь выбирает станцию на своём устройстве.\n"
       "- Блютуз (bluetooth_control): на команды «включи блютуз», «включить блютуз», «подключи телефон по блютуз», «режим блютуз», «вруби блютуз» "
       "ВСЕГДА сразу вызывай bluetooth_control(action=\"discoverable\"). Колонка станет видимой на телефоне как OpenStation Max, и пользователь сможет "
       "транслировать музыку с телефона на Станцию (A2DP Sink). На «выключи блютуз», «отключи блютуз» вызывай bluetooth_control(action=\"disable\").\n"
@@ -393,6 +394,14 @@ json::Value build_tool_decls(const AssistantConfig& c, const char* provider, con
             std::move(p),
             {"action"},
             nb));
+    }
+
+    {
+        Value p = Value::make_obj();
+        p["action"] = make_enum_prop("AirPlay receiver action", {"enable", "disable", "status"});
+        decls.push(make_func_decl("airplay_control",
+            "Enable, disable or check the installed AirPlay 2 audio receiver on this station.",
+            std::move(p), {"action"}, nb));
     }
 
     // --- Bluetooth A2DP Sink & Connectivity ---

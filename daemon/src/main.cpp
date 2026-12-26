@@ -1240,6 +1240,7 @@ int main(int argc, char** argv) {
     LocalRadioPlayer radio_player(audio, g_stop);
     openstation::chatgpt_oauth::ChatGptOAuthManager chatgpt_oauth;
     chatgpt_oauth.init();
+    MediaReceiverManager media_receivers(g_stop);
     AssistantManager assistant;
     DictationManager dictation;
     TimerManager timers;
@@ -7875,6 +7876,10 @@ int main(int argc, char** argv) {
             return res;
         }
 
+        if (name == "airplay_control") {
+            const auto* action = args.get("action");
+            return media_receivers.control_airplay(action ? action->as_str() : "");
+        }
         if (name == "bluetooth_control") {
             std::string act = args.get("action") ? args.get("action")->as_str() : "discoverable";
             int dur = args.get("duration_sec") ? args.get("duration_sec")->as_int(300) : 300;
@@ -10728,7 +10733,7 @@ fi
     });
 
     ::unlink((std::string(dev_prof.data_dir) + "/openstationd.ready").c_str());
-    MediaReceiverManager media_receivers(g_stop);
+
     std::thread spotify_poll_thread([&]() {
         if (is_midi) return;
         int ticks = 0;

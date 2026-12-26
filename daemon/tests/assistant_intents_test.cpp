@@ -3,6 +3,16 @@
 
 int main() {
     using openstation::is_assistant_stop_request;
+    using openstation::airplay_change_conflicts;
+    assert(!airplay_change_conflicts("Алиса, включи AirPlay", "enable", "Алиса"));
+    assert(!airplay_change_conflicts("запусти эйр плей", "enable"));
+    assert(!airplay_change_conflicts("выключи эйрплей", "disable"));
+    assert(!airplay_change_conflicts("AirPlay включён?", "status"));
+    for (const auto* q : {"не включай AirPlay", "как включить AirPlay?", "включи Bluetooth",
+                          "выключи AirPlay", "включи песню AirPlay", ""})
+        assert(airplay_change_conflicts(q, "enable"));
+    assert(airplay_change_conflicts("включи AirPlay", "disable"));
+    assert(airplay_change_conflicts("включи AirPlay", "install"));
     using openstation::bluetooth_change_conflicts;
     using openstation::microphone_change_conflicts;
     using openstation::spoken_timer_duration;

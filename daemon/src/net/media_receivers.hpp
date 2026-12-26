@@ -28,6 +28,7 @@ public:
     ~MediaReceiverManager();
 
     json::Value get_all_status();
+    json::Value control_airplay(const std::string& action);
     HttpResponse handle_post(const HttpRequest& req,
                              const std::function<void()>& on_spotify_started,
                              const std::function<void()>& on_spotify_stopped = {});
@@ -36,6 +37,9 @@ public:
     void join();
 
 private:
+    json::Value switch_receiver(const MediaReceiverSpec& receiver, const std::string& action,
+                                const std::function<void()>& on_spotify_started,
+                                const std::function<void()>& on_spotify_stopped, int& code);
     const MediaReceiverSpec* find_spec(const std::string& id) const;
     json::Value receiver_status_locked(const MediaReceiverSpec& receiver) const;
     json::Value build_receiver_status(const MediaReceiverSpec& receiver,

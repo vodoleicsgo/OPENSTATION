@@ -326,6 +326,23 @@ inline bool microphone_change_conflicts(std::string_view text, bool muted,
              detail::intent_in(request, {"turn mic on", "turn the mic on", "turn the microphone on"}));
 }
 
+inline bool airplay_change_conflicts(std::string_view text, std::string_view action,
+                                     std::string_view wake_name = {}) {
+    if (action == "status") return false;
+    if (text.find('?') != std::string_view::npos) return true;
+    auto request = detail::direct_request(text, wake_name);
+    for (std::string_view alias : {"эйрплей", "эйр плей", "эйрплэй", "эйр плэй",
+                                   "аирплей", "аир плей", "эрплей", "эр плей", "air play"}) {
+        const auto pos = request.find(alias);
+        if (pos != std::string::npos) request.replace(pos, alias.size(), "airplay");
+    }
+    const auto verb = detail::request_verb(request, {"режим airplay", "airplay на колонке",
+                                                     "airplay на станции", "airplay"});
+    if (action == "disable") return !detail::switch_off(verb) && verb != "останови";
+    if (action == "enable") return !detail::switch_on(verb) && verb != "запусти";
+    return true;
+}
+
 inline bool bluetooth_change_conflicts(std::string_view text, std::string_view action,
                                        std::string_view wake_name = {}) {
     if (action == "status") return false;

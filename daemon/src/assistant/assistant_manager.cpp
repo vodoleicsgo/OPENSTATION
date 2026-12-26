@@ -3979,7 +3979,9 @@ void AssistantManager::run_turn(uint64_t sid, TriggerSource src, std::string ini
                         res = Value::make_obj();
                         res["ok"] = Value::make_bool(false);
                         res["error"] = Value::make_str("Уточни, какой таймер или будильник надо отменить.");
-                    } else if ((name == "bluetooth_control" &&
+                    } else if ((name == "airplay_control" &&
+                                airplay_change_conflicts(request, action, wake_name)) ||
+                               (name == "bluetooth_control" &&
                                 bluetooth_change_conflicts(request, action.empty() ? "discoverable" : action, wake_name)) ||
                                (name == "set_mic_mute" &&
                                 (!muted || !muted->is_bool() || microphone_change_conflicts(request, muted->as_bool(), wake_name))) ||

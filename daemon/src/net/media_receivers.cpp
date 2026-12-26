@@ -252,6 +252,11 @@ json::Value MediaReceiverManager::build_receiver_status(const MediaReceiverSpec&
                                                         const std::string& err_msg) const {
     auto value = json::Value::make_obj();
     const bool installed = trusted_receiver(receiver);
+    if (is_airplay(receiver)) {
+        std::string marker;
+        value["autostart"] = json::Value::make_bool(read_file_exact(kAirPlayAutostartPath, marker, 32) &&
+                                                   marker.find('1') != std::string::npos);
+    }
     value["installed"] = json::Value::make_bool(installed);
     const char* state = "missing";
     if (const char* unsupported = receiver_compatibility(receiver)) {
@@ -388,6 +393,7 @@ void MediaReceiverManager::sync_dns_and_runtime() {
                         if (is_airplay(receiver) && trusted_receiver(receiver)) {
                             airplay_to_start = receiver;
                             need_airplay_start = true;
+                            busy_receiver_ = receiver.id;
                             ++airplay_autostart_attempts_;
                             if (airplay_autostart_attempts_ >= kAirPlayMaxAutostartAttempts) {
                                 airplay_autostart_done_ = true;
@@ -417,14 +423,15 @@ void MediaReceiverManager::sync_dns_and_runtime() {
             const auto after = build_receiver_status(airplay_to_start, false, "");
             const auto* ast = after.get("state");
             if (ast && ast->as_str() == "running") {
-                std::lock_guard<std::mutex> lock(mu_);
-                airplay_autostart_done_ = true;
+                // Verify again on the next health tick: a process can exit during network startup.
                 LOGI("Receivers", "AirPlay 2 auto-started on boot");
             } else {
                 LOGW("Receivers", "AirPlay 2 auto-start attempt %d failed (rc=%d)",
                      airplay_autostart_attempts_, res.exit_code);
             }
         }
+        std::lock_guard<std::mutex> lock(mu_);
+        busy_receiver_.clear();
     }
 }
 
@@ -489,8 +496,8 @@ HttpResponse MediaReceiverManager::handle_post(const HttpRequest& req,
     const MediaReceiverSpec* receiver = find_spec(id->as_str());
     if (!receiver) return HttpResponse::json("{\"error\":\"unknown receiver\"}", 404);
 
-    MediaReceiverSpec spec_copy {};
-    {
+    if (action == "install") {
+        MediaReceiverSpec spec_copy {};
         std::unique_lock<std::mutex> lock(mu_);
         if (!installing_receiver_.empty() || !busy_receiver_.empty()) {
             return HttpResponse::json("{\"error\":\"Дождитесь завершения операции приёмника\"}", 409);
@@ -500,40 +507,80 @@ HttpResponse MediaReceiverManager::handle_post(const HttpRequest& req,
             value["error"] = json::Value::make_str(unsupported);
             return HttpResponse::json(value.dump(-1), 409);
         }
-        if (action == "install") {
-            if (trusted_receiver(*receiver)) {
-                spec_copy = *receiver;
-                std::string err_copy;
-                if (auto it = errors_.find(spec_copy.id); it != errors_.end()) err_copy = it->second;
-                lock.unlock();
-                return HttpResponse::json(build_receiver_status(spec_copy, false, err_copy).dump(-1));
-            }
-            if (job_.joinable()) job_.join();
-            errors_.erase(receiver->id);
-            installing_receiver_ = receiver->id;
-            const MediaReceiverSpec spec = *receiver;
-            auto on_started_cb = on_spotify_started;
-            job_ = std::thread([this, spec, on_started_cb] {
-                const char* error = install_receiver(spec);
-                {
-                    std::lock_guard<std::mutex> done(mu_);
-                    if (error) errors_[spec.id] = error;
-                    else if (!is_airplay(spec)) spotify_runtime_synced_ = true;
-                    installing_receiver_.clear();
-                }
-                if (!error && !is_airplay(spec) && on_started_cb) {
-                    on_started_cb();
-                }
-            });
+        if (trusted_receiver(*receiver)) {
+            spec_copy = *receiver;
+            std::string err_copy;
+            if (auto it = errors_.find(spec_copy.id); it != errors_.end()) err_copy = it->second;
             lock.unlock();
-            return HttpResponse::json(build_receiver_status(spec, true, "").dump(-1), 202);
+            return HttpResponse::json(build_receiver_status(spec_copy, false, err_copy).dump(-1));
         }
-        if (!trusted_receiver(*receiver)) {
-            return HttpResponse::json("{\"error\":\"Сначала установите приёмник\"}", 404);
-        }
+        if (job_.joinable()) job_.join();
         errors_.erase(receiver->id);
-        busy_receiver_ = receiver->id;
-        spec_copy = *receiver;
+        installing_receiver_ = receiver->id;
+        const MediaReceiverSpec spec = *receiver;
+        auto on_started_cb = on_spotify_started;
+        job_ = std::thread([this, spec, on_started_cb] {
+            const char* error = install_receiver(spec);
+            {
+                std::lock_guard<std::mutex> done(mu_);
+                if (error) errors_[spec.id] = error;
+                else if (!is_airplay(spec)) spotify_runtime_synced_ = true;
+                installing_receiver_.clear();
+            }
+            if (!error && !is_airplay(spec) && on_started_cb) {
+                on_started_cb();
+            }
+        });
+        lock.unlock();
+        return HttpResponse::json(build_receiver_status(spec, true, "").dump(-1), 202);
+    }
+    int code = 200;
+    auto value = switch_receiver(*receiver, action, on_spotify_started, on_spotify_stopped, code);
+    return HttpResponse::json(value.dump(-1), code);
+}
+
+json::Value MediaReceiverManager::control_airplay(const std::string& action) {
+    auto value = json::Value::make_obj();
+    const auto* receiver = find_spec("airplay");
+    if (!receiver || (action != "status" && action != "enable" && action != "disable")) {
+        value["ok"] = json::Value::make_bool(false);
+        value["error"] = json::Value::make_str("Неизвестная команда AirPlay");
+        return value;
+    }
+    if (action == "status") {
+        auto all = get_all_status();
+        value = *all.get("airplay");
+        const auto state = value.get("state")->as_str();
+        value["ok"] = json::Value::make_bool(state == "running" || state == "stopped");
+        if (state == "missing") value["message"] = json::Value::make_str("Установите AirPlay через веб-пульт");
+    } else {
+        int code = 200;
+        value = switch_receiver(*receiver, action == "enable" ? "start" : "stop", {}, {}, code);
+    }
+    if (value.get("ok")->as_bool()) {
+        const bool running = value.get("state")->as_str() == "running";
+        value["message"] = json::Value::make_str(running ? "AirPlay включён" : "AirPlay выключен");
+    }
+    return value;
+}
+
+json::Value MediaReceiverManager::switch_receiver(const MediaReceiverSpec& spec_copy, const std::string& action,
+        const std::function<void()>& on_spotify_started, const std::function<void()>& on_spotify_stopped, int& code) {
+    auto fail = [&](int status, const char* message) {
+        code = status;
+        auto out = json::Value::make_obj();
+        out["ok"] = json::Value::make_bool(false);
+        out["error"] = json::Value::make_str(message);
+        return out;
+    };
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!installing_receiver_.empty() || !busy_receiver_.empty())
+            return fail(409, "Дождитесь завершения операции приёмника");
+        if (const char* unsupported = receiver_compatibility(spec_copy)) return fail(409, unsupported);
+        if (!trusted_receiver(spec_copy)) return fail(404, "Сначала установите приёмник через веб-пульт");
+        errors_.erase(spec_copy.id);
+        busy_receiver_ = spec_copy.id;
     }
 
     // Run potentially blocking shell/file work without holding mu_
@@ -546,7 +593,6 @@ HttpResponse MediaReceiverManager::handle_post(const HttpRequest& req,
     std::string err_snap;
     {
         std::lock_guard<std::mutex> lock(mu_);
-        busy_receiver_.clear();
         if (!is_airplay(spec_copy) && action == "start") spotify_runtime_synced_ = true;
         if (auto it = errors_.find(spec_copy.id); it != errors_.end()) err_snap = it->second;
     }
@@ -561,7 +607,9 @@ HttpResponse MediaReceiverManager::handle_post(const HttpRequest& req,
         if (is_airplay(spec_copy)) {
             std::error_code dir_ec;
             std::filesystem::create_directories(kReceiverDir, dir_ec);
-            write_file_mode_atomic(kAirPlayAutostartPath, "1\n", 0600);
+            const bool saved = !dir_ec && write_file_mode_atomic(kAirPlayAutostartPath, "1\n", 0600);
+            value["autostart"] = json::Value::make_bool(saved);
+            if (!saved) LOGW("Receivers", "Failed to save AirPlay autostart marker");
             std::lock_guard<std::mutex> lock(mu_);
             airplay_autostart_done_ = true;
         } else {
@@ -570,7 +618,9 @@ HttpResponse MediaReceiverManager::handle_post(const HttpRequest& req,
         }
     } else if (changed && action == "stop") {
         if (is_airplay(spec_copy)) {
-            ::unlink(kAirPlayAutostartPath);
+            const bool removed = ::unlink(kAirPlayAutostartPath) == 0 || errno == ENOENT;
+            if (removed) value["autostart"] = json::Value::make_bool(false);
+            else LOGW("Receivers", "Failed to clear AirPlay autostart marker");
             std::lock_guard<std::mutex> lock(mu_);
             airplay_autostart_done_ = true;
         } else {
@@ -578,7 +628,12 @@ HttpResponse MediaReceiverManager::handle_post(const HttpRequest& req,
             if (on_spotify_stopped) on_spotify_stopped();
         }
     }
-    return HttpResponse::json(value.dump(-1), changed ? 200 : 500);
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        busy_receiver_.clear();
+    }
+    code = changed ? 200 : 500;
+    return value;
 }
 
 } // namespace openstation
